@@ -3,6 +3,7 @@
 """
 #!/usr/bin/python3
 """
+from copy import copy
 from pathlib import Path
 import os
 import sys
@@ -98,6 +99,26 @@ class Model(ModelTemplate):
 
         self.policy = self.get_model(model_cfg=model_cfg)
         self.model = self.policy
+        self._policy_seed = model_cfg.get("policy_seed")
+
+    def new_evaluation(self):
+        session = copy(self)
+        session.reset()
+        # OpenPI's JAX policy replaces its immutable key after every inference.
+        # A shallow policy copy shares the network and compiled sampler only.
+        session.policy = copy(self.policy)
+        session.model = session.policy
+        session._set_policy_seed(self._policy_seed)
+        return session
+
+    def _set_policy_seed(self, seed):
+        if seed is not None and hasattr(self.policy, "_rng"):
+            import jax
+
+            self.policy._rng = jax.random.key(int(seed))
+
+    def prepare_case(self, metadata):
+        self._set_policy_seed(metadata.get("policy_seed"))
 
     def get_model(self, model_cfg: dict[str, Any]):
         train_config_name = model_cfg.get("train_config_name", "pi05_aloha")

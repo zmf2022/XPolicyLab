@@ -15,11 +15,11 @@ policy_server_host=${10:-"localhost"}
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 XPL_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
-BENCH_ROOT="$(cd "${XPL_ROOT}/.." && pwd)"
+BENCH_ROOT="${ROBODOJO_ROOT:-$(cd "${XPL_ROOT}/.." && pwd)}"
 UTILS_DIR="${XPL_ROOT}/utils"
 
 policy_name="$(basename "${SCRIPT_DIR}")"
-yaml_file="${XPL_ROOT}/policy/${policy_name}/deploy.yml"
+yaml_file="${XPOLICYLAB_DEPLOY_CONFIG:-${XPL_ROOT}/policy/${policy_name}/deploy.yml}"
 
 action_dim=$(bash "${UTILS_DIR}/get_action_dim.sh" "${BENCH_ROOT}" "${env_cfg_type}")
 
@@ -67,7 +67,7 @@ PYTHON_BIN="$(command -v python)"
 OPENPI_SRC="${policy_uv_env_path}/src"
 echo "[SERVER] Using python: ${PYTHON_BIN}"
 
-PYTHONPATH_PARTS=("${BENCH_ROOT}")
+PYTHONPATH_PARTS=("${XPL_ROOT}")
 if [[ -d "${OPENPI_SRC}" ]]; then
     PYTHONPATH_PARTS+=("${OPENPI_SRC}")
 fi

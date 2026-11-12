@@ -19,6 +19,9 @@ protocol_override="${14:-}"
 # shellcheck source=resolve_eval_env_type.sh
 source "${UTILS_DIR}/resolve_eval_env_type.sh"
 eval_env_mode="$(resolve_eval_env_type)" || exit 1
+if [[ "${eval_env_mode}" == "sim" && -n "${ROBODOJO_ROOT:-}" ]]; then
+    ROOT_DIR="${ROBODOJO_ROOT}"
+fi
 
 # Read deploy.yml with the eval env's interpreter. This runs before any of
 # the run_*_env_client.sh scripts activate that env, so otherwise the read

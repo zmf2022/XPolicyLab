@@ -29,7 +29,10 @@ def main(deploy_cfg):
 
     # Instantiate model
     model_class_func = eval_function_decorator(f"XPolicyLab.policy.{policy_name}.model", "Model")
-    model = model_class_func(deploy_cfg)
+    def create_model():
+        return model_class_func(deploy_cfg)
+
+    model = create_model()
 
     if protocol == "ws":
         try:
@@ -57,8 +60,10 @@ def main(deploy_cfg):
                     "pip install -e . from the XPolicyLab root."
                 ) from exc
 
+        from client_server.ws.session_model import SessionModel
+
         server = PolicyServer(
-            model,
+            SessionModel(model, create_model),
             PolicyServerConfig(
                 host=host,
                 port=int(port),

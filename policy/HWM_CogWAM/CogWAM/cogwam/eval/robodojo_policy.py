@@ -13,6 +13,7 @@ by :meth:`Model.reset` at each episode boundary.
 from __future__ import annotations
 
 import re
+from copy import copy
 from pathlib import Path
 from typing import Any
 
@@ -446,16 +447,7 @@ class Model(ModelTemplate):
             )
         self.log_planner_text = _as_bool(self.model_cfg.get("log_planner_text", False))
         self.default_instruction = str(self.model_cfg.get("task_name") or "follow the instruction")
-        self.obs_by_env: dict[int, dict[str, Any]] = {}
-        self.vlm_source_by_env: dict[int, list[np.ndarray]] = {}
-        self.action_chunks_by_env: dict[int, np.ndarray] = {}
-        self.normalized_action_chunks_by_env: dict[int, np.ndarray] = {}
-        self.rtc_debug_replans_by_env: dict[int, int] = {}
-        self.planner_text_by_env: dict[int, str] = {}
-        self.semantic_memory_by_env: dict[int, str] = {}
-        self.cached_current_subtask_by_env: dict[int, str] = {}
-        self.step_by_env: dict[int, int] = {}
-        self._latest_env_idx_list = [0]
+        self._initialize_evaluation_state()
         checkpoint_path = Path(str(metadata.get("ckpt_path", "")))
         checkpoint_run = checkpoint_path.parents[1].name if len(checkpoint_path.parents) >= 2 else checkpoint_path.name
         rtc_summary = "disabled"
@@ -752,17 +744,25 @@ class Model(ModelTemplate):
             )
         return actions
 
-    def reset(self):
-        self.obs_by_env.clear()
-        self.vlm_source_by_env.clear()
-        self.action_chunks_by_env.clear()
-        self.normalized_action_chunks_by_env.clear()
-        self.rtc_debug_replans_by_env.clear()
-        self.planner_text_by_env.clear()
-        self.semantic_memory_by_env.clear()
-        self.cached_current_subtask_by_env.clear()
-        self.step_by_env.clear()
+    def _initialize_evaluation_state(self):
+        self.obs_by_env: dict[int, dict[str, Any]] = {}
+        self.vlm_source_by_env: dict[int, list[np.ndarray]] = {}
+        self.action_chunks_by_env: dict[int, np.ndarray] = {}
+        self.normalized_action_chunks_by_env: dict[int, np.ndarray] = {}
+        self.rtc_debug_replans_by_env: dict[int, int] = {}
+        self.planner_text_by_env: dict[int, str] = {}
+        self.semantic_memory_by_env: dict[int, str] = {}
+        self.cached_current_subtask_by_env: dict[int, str] = {}
+        self.step_by_env: dict[int, int] = {}
         self._latest_env_idx_list = [0]
+
+    def new_evaluation(self):
+        session = copy(self)
+        session._initialize_evaluation_state()
+        return session
+
+    def reset(self):
+        self._initialize_evaluation_state()
 
 
 __all__ = ["Model"]

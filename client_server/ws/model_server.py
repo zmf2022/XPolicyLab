@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import importlib
 import inspect
 import logging
@@ -26,6 +27,11 @@ from client_server.ws.protocol.schemas import Frame
 from XPolicyLab.utils.process_data import decode_obs_images
 
 logger = logging.getLogger(__name__)
+
+# Every eval client carries a stable evaluation_id in its request frames.
+# Session-aware model wrappers use this context to keep observation windows,
+# latest env lists and RNG state separate while sharing one model server.
+CURRENT_EVALUATION_ID = contextvars.ContextVar("policy_evaluation_id", default="default")
 
 # Bound on cached responses kept for duplicate-request replay. The client
 # retries a request at most once and immediately, so the replay window is a
@@ -84,13 +90,13 @@ class PolicyServer:
     # request_id -> (request type, response frame), for exactly-once semantics
     # across client reconnect retries (the client reuses the request_id when
     # retrying). The request type is kept to detect id reuse across types.
-    _response_cache: OrderedDict[str, tuple[MessageType, Frame]] = field(
+    _response_cache: OrderedDict[tuple[str, str], tuple[MessageType, Frame]] = field(
         default_factory=OrderedDict, init=False, repr=False
     )
     # request_id -> (request type, running execution). A retry can arrive while
     # the original attempt is STILL executing (e.g. long inference on the old
     # connection); the duplicate awaits the same task instead of running twice.
-    _inflight: dict[str, tuple[MessageType, asyncio.Task[Frame | None]]] = field(
+    _inflight: dict[tuple[str, str], tuple[MessageType, asyncio.Task[Frame | None]]] = field(
         default_factory=dict, init=False, repr=False
     )
 
@@ -177,7 +183,7 @@ class PolicyServer:
                         f"response is not msgpack-serializable: {exc}",
                     )
                     self._cache_response(
-                        frame.request_id, frame.message_type, response
+                        frame, response
                     )
                     data = encode_frame(response)
                 async with send_lock:
@@ -269,11 +275,12 @@ class PolicyServer:
             logger.debug("failed to send invalid-frame error reply", exc_info=True)
 
     def _cache_response(
-        self, request_id: str, msg_type: MessageType, response: Frame
+        self, frame: Frame, response: Frame
     ) -> None:
         cache = self._response_cache
-        cache[request_id] = (msg_type, response)
-        cache.move_to_end(request_id)
+        key = (frame.evaluation_id, frame.request_id)
+        cache[key] = (frame.message_type, response)
+        cache.move_to_end(key)
         while len(cache) > _RESPONSE_CACHE_SIZE:
             cache.popitem(last=False)
 
@@ -295,13 +302,14 @@ class PolicyServer:
         # Exactly-once replay: a client that lost the response to a request
         # (connection dropped mid-flight) retries with the SAME request_id;
         # answer from the cache instead of executing the call a second time.
-        cached = self._response_cache.get(frame.request_id)
+        key = (frame.evaluation_id, frame.request_id)
+        cached = self._response_cache.get(key)
         if cached is not None:
             original_type, response = cached
             if original_type != frame.message_type:
                 # Replaying a mismatched response would be worse than failing.
                 return self._reused_id_error(frame, original_type)
-            self._response_cache.move_to_end(frame.request_id)
+            self._response_cache.move_to_end(key)
             logger.info(
                 "duplicate request %s (%s); replaying cached response",
                 frame.request_id,
@@ -311,7 +319,8 @@ class PolicyServer:
         return await self._execute_once(frame)
 
     async def _execute_once(self, frame: Frame) -> Frame | None:
-        entry = self._inflight.get(frame.request_id)
+        key = (frame.evaluation_id, frame.request_id)
+        entry = self._inflight.get(key)
         if entry is not None:
             original_type, task = entry
             if original_type != frame.message_type:
@@ -323,15 +332,16 @@ class PolicyServer:
             )
         else:
             task = asyncio.create_task(self._execute_frame(frame))
-            self._inflight[frame.request_id] = (frame.message_type, task)
+            self._inflight[key] = (frame.message_type, task)
             task.add_done_callback(
-                lambda _t, rid=frame.request_id: self._inflight.pop(rid, None)
+                lambda _t, rid=key: self._inflight.pop(rid, None)
             )
         # Shield: a cancellation of THIS waiter (e.g. its connection died)
         # must not kill the shared execution for the other waiter.
         return await asyncio.shield(task)
 
     async def _execute_frame(self, frame: Frame) -> Frame | None:
+        eval_token = CURRENT_EVALUATION_ID.set(frame.evaluation_id or "default")
         try:
             response = await self._dispatch_frame(frame)
         except WsError as exc:
@@ -349,8 +359,10 @@ class PolicyServer:
         except Exception as exc:
             logger.exception("policy server request failed")
             response = self._error_reply(frame, ErrorCode.INTERNAL, str(exc))
+        finally:
+            CURRENT_EVALUATION_ID.reset(eval_token)
         if response is not None:
-            self._cache_response(frame.request_id, frame.message_type, response)
+            self._cache_response(frame, response)
         return response
 
     def _reply(
@@ -423,6 +435,12 @@ class PolicyServer:
         if frame.message_type == MessageType.HEARTBEAT:
             return self._reply(frame, MessageType.HEARTBEAT_ACK, {"ok": True})
         if frame.message_type == MessageType.CLOSE:
+            close = getattr(self.model, "close_evaluation", None)
+            if callable(close):
+                await self._call_model_method(close)
+            for key in list(self._response_cache):
+                if key[0] == frame.evaluation_id:
+                    del self._response_cache[key]
             return None
         raise WsError(
             ErrorCode.UNKNOWN_MESSAGE_TYPE,

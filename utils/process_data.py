@@ -249,24 +249,34 @@ def unpack_robot_state(
 
     return result
 
+def _env_cfg_root():
+    return os.environ.get(
+        "ROBODOJO_ENV_CFG_ROOT",
+        os.path.join(os.path.dirname(__file__), "../../env_cfg"),
+    )
+
+
 def get_robot_action_dim_info(env_cfg_type):
-    env_cfg = load_yaml(os.path.join(os.path.dirname(__file__), "../../env_cfg", f"{env_cfg_type}.yml"))
+    env_cfg_root = _env_cfg_root()
+    env_cfg = load_yaml(os.path.join(env_cfg_root, f"{env_cfg_type}.yml"))
     robot_name = env_cfg['config']['robot']
-    robot_action_dim_info = load_json(os.path.join(os.path.dirname(__file__), "../../env_cfg/robot", "_robot_info.json"))[robot_name]
+    robot_action_dim_info = load_json(os.path.join(env_cfg_root, "robot", "_robot_info.json"))[robot_name]
 
     return robot_action_dim_info
 
 def get_batch_size(env_cfg_type):
-    env_cfg = load_yaml(os.path.join(os.path.dirname(__file__), "../../env_cfg", f"{env_cfg_type}.yml"))
+    env_cfg_root = _env_cfg_root()
+    env_cfg = load_yaml(os.path.join(env_cfg_root, f"{env_cfg_type}.yml"))
     sim_cfg = env_cfg['config']['sim']
-    sim_info = load_yaml(os.path.join(os.path.dirname(__file__), "../../env_cfg/sim", f"{sim_cfg}.yml"))
+    sim_info = load_yaml(os.path.join(env_cfg_root, "sim", f"{sim_cfg}.yml"))
 
     return sim_info['scene']['num_envs']
 
 def get_action_dim(env_cfg_type):
-    env_cfg = load_yaml(os.path.join(os.path.dirname(__file__), "../../env_cfg", f"{env_cfg_type}.yml"))
+    env_cfg_root = _env_cfg_root()
+    env_cfg = load_yaml(os.path.join(env_cfg_root, f"{env_cfg_type}.yml"))
     robot_name = env_cfg['config']['robot']
-    robot_action_dim_info = load_json(os.path.join(os.path.dirname(__file__), "../../env_cfg/robot", "_robot_info.json"))[robot_name]
+    robot_action_dim_info = load_json(os.path.join(env_cfg_root, "robot", "_robot_info.json"))[robot_name]
     return sum(robot_action_dim_info["arm_dim"]) + sum(robot_action_dim_info["ee_dim"])
 
 # Two image bit stream formats exist in XPolicyLab data, and both decode to RGB.
