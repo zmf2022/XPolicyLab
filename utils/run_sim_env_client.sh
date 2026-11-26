@@ -43,8 +43,10 @@ activate_eval_env "${eval_env_conda_env}"
 echo -e "\033[34m[CLIENT] Connecting to server ${policy_server_ip}:${policy_server_port}...\033[0m"
 echo -e "\033[34m[CLIENT] Watch for green [CONNECTED]; yellow [RECONNECT] means the client is retrying.\033[0m"
 
+# The simulator client contract does not accept --bench_name; bench_name is
+# consumed by the policy server. Passing it here becomes an unrecognized
+# argument to src/eval_client/main.py.
 bash "${root_dir}/scripts/eval_policy.sh" \
-    --bench_name "${bench_name}" \
     --task_name "${task_name}" \
     --env_cfg_type "${env_cfg_type}" \
     --policy_name "${policy_name}" \
