@@ -1,0 +1,25 @@
+# Basic experiment configuration
+policy_name: Tabero_VTLA
+protocol: ws
+host: localhost
+port: 6000
+bench_name: null
+task_name: null
+env_cfg_type: null
+seed: null
+eval_batch: true
+
+checkpoint_num: null
+result_dir: "./results/tabero_vtla/"
+obs_transform_pipeline: "xspark-v1.0"
+
+# Model / action / force configuration
+action_type: ee
+policy_uv_env_path: tabero_vtla
+train_config_name: pi05_lora_robolab_force
+repo_id: null
+norm_stats_path: null
+use_tactile_suffix: true
+force_history_len: 8
+force_dim: 6
+force_clip: 80.0

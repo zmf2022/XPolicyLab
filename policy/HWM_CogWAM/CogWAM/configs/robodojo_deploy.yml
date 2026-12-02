@@ -17,6 +17,9 @@ eval_batch: false
 # Local bridge address the simulator connects to.
 host: localhost
 port: 6000
+# The local simulator bridge uses RPC request deadlines for liveness.
+ws_ping_interval_s: null
+ws_ping_timeout_s: null
 # Remote CogWAM policy server reached by the lightweight XPolicy adapter.
 policy_server_host: 127.0.0.1
 policy_server_port: 7777

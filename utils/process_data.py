@@ -281,10 +281,7 @@ def unpack_robot_state(
     return result
 
 def _env_cfg_root():
-    return os.environ.get(
-        "ROBODOJO_ENV_CFG_ROOT",
-        os.path.join(os.path.dirname(__file__), "../../env_cfg"),
-    )
+    return os.environ.get("ROBODOJO_ENV_CFG_ROOT") or os.path.join(os.path.dirname(__file__), "../../env_cfg")
 
 
 def get_robot_action_dim_info(env_cfg_type):

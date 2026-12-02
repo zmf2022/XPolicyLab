@@ -21,37 +21,22 @@ UTILS_DIR="${XPL_ROOT}/utils"
 policy_name="$(basename "${SCRIPT_DIR}")"
 yaml_file="${XPOLICYLAB_DEPLOY_CONFIG:-${XPL_ROOT}/policy/${policy_name}/deploy.yml}"
 
-action_dim=$(bash "${UTILS_DIR}/get_action_dim.sh" "${BENCH_ROOT}" "${env_cfg_type}")
+action_dim=$(bash "${UTILS_DIR}/get_action_dim.sh" "${BENCH_ROOT}" "${env_cfg_type}" "${action_type}")
 
 echo "[SERVER] policy=${policy_name}, task=${task_name}, port=${policy_server_port}, action_dim=${action_dim}"
 
-CONDA_BASE="$(conda info --base)"
-source "${CONDA_BASE}/etc/profile.d/conda.sh"
-YAML_PYTHON="${CONDA_BASE}/bin/python"
-
 resolve_uv_env() {
-    local raw_path=$1
-    if [[ "${raw_path}" == "uv" ]]; then
-        "${YAML_PYTHON}" - <<PYENV
-import yaml
+    python3 - "$1" "${SCRIPT_DIR}" "${yaml_file}" <<'PYENV'
+import sys
 from pathlib import Path
-script_dir = Path("${SCRIPT_DIR}")
-cfg = yaml.safe_load(open("${yaml_file}", encoding="utf-8"))
-path = Path(cfg["policy_uv_env_path"]).expanduser()
-if not path.is_absolute():
-    path = (script_dir / path).resolve()
-print(path)
+
+raw_path, script_dir, deploy_config = sys.argv[1:]
+if raw_path == "uv":
+    import yaml
+
+    raw_path = yaml.safe_load(Path(deploy_config).read_text(encoding="utf-8"))["policy_uv_env_path"]
+print((Path(script_dir) / Path(raw_path).expanduser()).resolve())
 PYENV
-    else
-        "${YAML_PYTHON}" - <<PYENV
-from pathlib import Path
-script_dir = Path("${SCRIPT_DIR}")
-path = Path("${raw_path}").expanduser()
-if not path.is_absolute():
-    path = (script_dir / path).resolve()
-print(path)
-PYENV
-    fi
 }
 
 policy_uv_env_path="$(resolve_uv_env "${policy_uv_env}")"
@@ -67,9 +52,12 @@ PYTHON_BIN="$(command -v python)"
 OPENPI_SRC="${policy_uv_env_path}/src"
 echo "[SERVER] Using python: ${PYTHON_BIN}"
 
-PYTHONPATH_PARTS=("${XPL_ROOT}")
+PYTHONPATH_PARTS=("${XPL_ROOT}" "$(dirname "${XPL_ROOT}")")
 if [[ -d "${OPENPI_SRC}" ]]; then
     PYTHONPATH_PARTS+=("${OPENPI_SRC}")
+fi
+if [[ -n "${PYTHONPATH:-}" ]]; then
+    PYTHONPATH_PARTS+=("${PYTHONPATH}")
 fi
 
 exec env \

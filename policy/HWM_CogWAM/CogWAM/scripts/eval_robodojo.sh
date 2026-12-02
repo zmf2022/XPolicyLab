@@ -42,7 +42,8 @@ EOF
 fi
 ROBODOJO_ROOT="$(cd "${ROBODOJO_ROOT}" && pwd -P)"
 export ROBODOJO_ROOT
-XPL_ROOT="${ROBODOJO_ROOT}/XPolicyLab"
+XPL_ROOT="${ROBODOJO_XPOLICYLAB_ROOT:-${ROBODOJO_ROOT}/XPolicyLab}"
+export ROBODOJO_XPOLICYLAB_ROOT="${XPL_ROOT}"
 UTILS_DIR="${XPL_ROOT}/utils"
 OVERLAY_ROOT="${REPO_ROOT}/cogwam/eval/xpolicy_overlay"
 
@@ -66,7 +67,7 @@ resolve_robodojo_python() {
     if "${candidate}" - <<'PY' >/dev/null 2>&1
 import importlib.util
 
-required = ("isaacsim", "torch", "torchvision", "cv2", "websockets", "yaml", "msgpack")
+required = ("isaacsim", "torch", "torchvision", "cv2", "websockets.asyncio.server", "yaml", "msgpack")
 missing = [name for name in required if importlib.util.find_spec(name) is None]
 raise SystemExit(1 if missing else 0)
 PY
@@ -444,7 +445,7 @@ trap cleanup EXIT INT TERM
 # bridge and the simulator process. This makes model.py *and* deploy.py come
 # from this repository while all transport/simulator modules are resolved from
 # the external RoboDojo checkout.
-export PYTHONPATH="${OVERLAY_ROOT}:${REPO_ROOT}:${ROBODOJO_ROOT}:${XPL_ROOT}:${PYTHONPATH:-}"
+export PYTHONPATH="${OVERLAY_ROOT}:${REPO_ROOT}:${ROBODOJO_ROOT}:$(dirname "${XPL_ROOT}"):${XPL_ROOT}:${PYTHONPATH:-}"
 
 # RoboDojo includes both ``additional_info`` and ``ROBODOJO_RUN_ID`` in its
 # native directory tree. The outer OUTPUT_ROOT is already unique and carries a
@@ -533,8 +534,7 @@ echo "[RoboDojo] log=${CLIENT_LOG} raw_log=${CLIENT_RAW_LOG}"
 echo "[RoboDojo] native-results=${NATIVE_RESULT_ROOT}"
 
 # Use the repository-owned launcher instead of executing XPolicyLab's script
-# directly. It makes the overlay import deterministic and supplies the narrow
-# server compatibility required by the client image's websockets package.
+# directly so the policy overlay is imported from this repository.
 CUDA_VISIBLE_DEVICES="${policy_gpu_id}" "${ROBODOJO_PYTHON}" -m cogwam.eval.launch_bridge \
   --config_path "${DEPLOY_YAML}" \
   --overrides \
